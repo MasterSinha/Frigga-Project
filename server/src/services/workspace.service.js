@@ -3,6 +3,7 @@ const User = require('../models/User');
 const Workspace = require('../models/Workspace');
 const { WorkspaceMember } = require('../models/WorkspaceMember');
 const { Project } = require('../models/Project');
+const { Task } = require('../models/Task');
 const AppError = require('../utils/AppError');
 const { withTransaction } = require('../utils/transaction');
 
@@ -106,6 +107,7 @@ async function updateWorkspace(workspaceId, updates) {
 async function deleteWorkspace(workspaceId) {
   return withTransaction(async (session) => {
     const opts = session ? { session } : {};
+    await Task.deleteMany({ workspaceId }, opts);
     await Project.deleteMany({ workspaceId }, opts);
     await WorkspaceMember.deleteMany({ workspaceId }, opts);
     const deleted = await Workspace.findByIdAndDelete(workspaceId, opts);
@@ -357,6 +359,10 @@ async function removeMember(workspaceId, memberId, actorMembership) {
   }
 
   await WorkspaceMember.deleteOne({ _id: target._id, workspaceId });
+  await Task.updateMany(
+    { workspaceId, assignedTo: target.userId },
+    { $set: { assignedTo: null } }
+  );
 
   return { removedId: target._id };
 }

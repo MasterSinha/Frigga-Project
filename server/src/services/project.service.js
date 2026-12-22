@@ -1,6 +1,8 @@
 const { Project, PRIORITY_WEIGHTS } = require('../models/Project');
+const { Task } = require('../models/Task');
 const { WorkspaceMember } = require('../models/WorkspaceMember');
 const AppError = require('../utils/AppError');
+const { withTransaction } = require('../utils/transaction');
 const {
   escapeRegex,
   buildPagination,
@@ -70,6 +72,51 @@ async function createProject(workspaceId, payload, actorUserId, actorRole) {
   return project.toJSON();
 }
 
+async function getProjectTaskStatsMap(workspaceId, projectIds) {
+  if (projectIds.length === 0) return new Map();
+
+  const stats = await Task.aggregate([
+    {
+      $match: {
+        workspaceId,
+        projectId: { $in: projectIds },
+      },
+    },
+    {
+      $group: {
+        _id: '$projectId',
+        totalTasks: { $sum: 1 },
+        completedTasks: {
+          $sum: { $cond: [{ $eq: ['$status', 'done'] }, 1, 0] },
+        },
+      },
+    },
+  ]);
+
+  const map = new Map();
+  for (const row of stats) {
+    const total = row.totalTasks || 0;
+    const completed = row.completedTasks || 0;
+    const pending = total - completed;
+    const completionPercentage =
+      total > 0 ? Math.round((completed / total) * 100) : 0;
+    map.set(String(row._id), {
+      totalTasks: total,
+      completedTasks: completed,
+      pendingTasks: pending,
+      completionPercentage,
+    });
+  }
+  return map;
+}
+
+const DEFAULT_TASK_STATS = {
+  totalTasks: 0,
+  completedTasks: 0,
+  pendingTasks: 0,
+  completionPercentage: 0,
+};
+
 async function listProjects(
   workspaceId,
   { page, limit, search, status, priority, ownerId, sortBy, sortOrder }
@@ -97,8 +144,18 @@ async function listProjects(
     Project.countDocuments(filter),
   ]);
 
+  const statsMap = await getProjectTaskStatsMap(
+    workspaceId,
+    projects.map((p) => p._id)
+  );
+
+  const projectsWithStats = projects.map((p) => ({
+    ...p,
+    stats: statsMap.get(String(p._id)) || { ...DEFAULT_TASK_STATS },
+  }));
+
   return {
-    projects,
+    projects: projectsWithStats,
     meta: buildPaginationMeta(pagination.page, pagination.limit, total),
   };
 }
@@ -113,7 +170,12 @@ async function getProjectById(workspaceId, projectId) {
     throw new AppError('Project not found', 404, 'PROJECT_NOT_FOUND');
   }
 
-  return project.toJSON();
+  const statsMap = await getProjectTaskStatsMap(workspaceId, [project._id]);
+
+  return {
+    ...project.toJSON(),
+    stats: statsMap.get(String(project._id)) || { ...DEFAULT_TASK_STATS },
+  };
 }
 
 async function updateProject(
@@ -189,14 +251,22 @@ async function updateProject(
 }
 
 async function deleteProject(workspaceId, projectId) {
-  const deleted = await Project.findOneAndDelete({ _id: projectId, workspaceId });
-  if (!deleted) {
-    throw new AppError('Project not found', 404, 'PROJECT_NOT_FOUND');
-  }
+  return withTransaction(async (session) => {
+    const opts = session ? { session } : {};
+    const deleted = await Project.findOneAndDelete(
+      { _id: projectId, workspaceId },
+      opts
+    );
+    if (!deleted) {
+      throw new AppError('Project not found', 404, 'PROJECT_NOT_FOUND');
+    }
 
-  // Audit integration point (Phase 5): emit 'project.deleted' for deleted._id
+    await Task.deleteMany({ workspaceId, projectId }, opts);
 
-  return { deletedId: deleted._id };
+    // Audit integration point (Phase 5): emit 'project.deleted' for deleted._id
+
+    return { deletedId: deleted._id };
+  });
 }
 
 module.exports = {

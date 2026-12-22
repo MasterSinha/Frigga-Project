@@ -344,9 +344,8 @@ erDiagram
 | **Projects:** Delete project | Yes | Yes | No | No |
 | **Tasks:** List, view, search, filter | Yes | Yes | Yes | Yes |
 | **Tasks:** Create task | Yes | Yes | Yes | No |
-| **Tasks:** Update task / move Kanban status | Yes | Yes | Yes | No |
-| **Tasks:** Assign / unassign task | Yes | Yes | Yes | No |
-| **Tasks:** Delete task | Yes | Yes | Reporter / Project Owner only | No |
+| **Tasks:** Update / move / assign task | Yes | Yes | Creator, Assignee, or Project Owner | No |
+| **Tasks:** Delete task | Yes | Yes | Creator or Project Owner | No |
 | **Comments:** View comments | Yes | Yes | Yes | Yes |
 | **Comments:** Create comment | Yes | Yes | Yes | No |
 | **Comments:** Edit / Delete comment | Yes (any) | Yes (any) | Own comment only | No |

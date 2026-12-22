@@ -17,6 +17,7 @@ const {
 } = require('../validators/workspace.validator');
 const workspaceController = require('../controllers/workspace.controller');
 const projectRoutes = require('./project.routes');
+const { projectTaskRouter, workspaceTaskRouter } = require('./task.routes');
 
 const router = express.Router();
 
@@ -80,7 +81,9 @@ router.delete(
   workspaceController.removeMember
 );
 
-// Nested workspace project routes
+// Nested workspace project & task routes
+router.use('/:workspaceId/projects/:projectId/tasks', projectTaskRouter);
 router.use('/:workspaceId/projects', projectRoutes);
+router.use('/:workspaceId/tasks', workspaceTaskRouter);
 
 module.exports = router;

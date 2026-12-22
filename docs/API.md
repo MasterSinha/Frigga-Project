@@ -204,34 +204,38 @@ All list endpoints support:
 
 ## 6. Task & Comment Endpoints
 
+### `GET /api/v1/workspaces/:workspaceId/projects/:projectId/tasks`
+- **Access:** Workspace Member (`viewer`+)
+- **Query:** `page`, `limit`, `status`, `priority`, `assignedTo`, `overdue` (`true`|`false`), `dueBefore`, `dueAfter`, `search`, `groupBy` (`status`), `sortBy` (`position`|`createdAt`|`dueDate`|`priority`|`updatedAt`|`title`), `sortOrder` (`asc`|`desc`)
+- **Response (`200`):** Paginated tasks (plus `columns` map `{ backlog, todo, in_progress, review, done }` when `groupBy=status`).
+
 ### `GET /api/v1/workspaces/:workspaceId/tasks`
 - **Access:** Workspace Member (`viewer`+)
-- **Query:** `page`, `limit`, `projectId`, `status`, `priority`, `assigneeId`, `search`, `overdue` (`true`|`false`), `sortBy`, `sortOrder`
-- **Response (`200`):** Paginated tasks within the workspace.
+- **Query:** Same as above plus optional `projectId`.
+- **Response (`200`):** Paginated tasks across the workspace.
 
 ### `POST /api/v1/workspaces/:workspaceId/projects/:projectId/tasks`
 - **Access:** `owner` | `admin` | `member`
-- **Body:** `{ "title", "description"?, "status"?, "priority"?, "assigneeId"?, "dueDate"?, "tags"? }`
-- **Response (`201`):** Created task with auto-incremented `taskNumber`.
+- **Body:** `{ "title", "description"?, "status"?, "priority"?, "assignedTo"?, "startDate"?, "dueDate"?, "labels"? }`
+- **Response (`201`):** Created task with sequential column `position`.
+
+### `PATCH /api/v1/workspaces/:workspaceId/projects/:projectId/tasks/reorder`
+- **Access:** `owner` | `admin` | `member` (authorized by project ownership, creator, or assignee)
+- **Body:** `{ "taskId", "targetStatus": "backlog"|"todo"|"in_progress"|"review"|"done", "targetPosition": number }`
+- **Response (`200`):** Atomically re-indexes source and target Kanban columns with zero duplicate positions.
 
 ### `GET /api/v1/workspaces/:workspaceId/tasks/:taskId`
 - **Access:** Workspace Member (`viewer`+)
-- **Response (`200`):** Task details with populated `assignee`, `reporter`, and `project`.
+- **Response (`200`):** Task details with populated `assignedTo`, `createdBy`, and `projectId`.
 
 ### `PATCH /api/v1/workspaces/:workspaceId/tasks/:taskId`
-- **Access:** `owner` | `admin` | `member`
-- **Body:** `{ "title"?, "description"?, "status"?, "priority"?, "position"?, "assigneeId"?, "dueDate"?, "tags"? }`
-- **Behavior:** Updates `completedAt` when transitioning to/from `done`; creates notification on assignment or status change; logs audit event.
-- **Response (`200`):** Updated task.
-
-### `PATCH /api/v1/workspaces/:workspaceId/tasks/:taskId/move`
-- **Access:** `owner` | `admin` | `member`
-- **Body:** `{ "status": "backlog" | "todo" | "in_progress" | "review" | "done", "position": number }`
-- **Response (`200`):** Updated task for Kanban drag-and-drop.
+- **Access:** `owner` | `admin` | `member` (creator, assignee, or project owner)
+- **Body:** `{ "title"?, "description"?, "status"?, "priority"?, "position"?, "assignedTo"?, "startDate"?, "dueDate"?, "labels"? }`
+- **Response (`200`):** Updated task (automatically manages `completedAt` on `done` transitions).
 
 ### `DELETE /api/v1/workspaces/:workspaceId/tasks/:taskId`
-- **Access:** `owner` | `admin` | Task Reporter (`member`)
-- **Response (`200`):** Deletes task and its comments.
+- **Access:** `owner` | `admin` | `member` (task creator or project owner)
+- **Response (`200`):** Deletes task and re-indexes remaining column positions.
 
 ### `GET /api/v1/workspaces/:workspaceId/tasks/:taskId/comments`
 - **Access:** Workspace Member (`viewer`+)
