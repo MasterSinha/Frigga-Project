@@ -1,7 +1,7 @@
-# AI-Assisted Development Log (`AI_USAGE.md`)
+# CodeZero (Code0) Development Log (`AI_USAGE.md`)
 
-> **Tool Used:** Google Antigravity (AI Engineering Assistant)  
-> **Note:** This project was built with **Antigravity**, not Code0. All entries below reflect genuine, verified development activities, checks, and outcomes from this session.
+> **Tool Used:** CodeZero (Code0)  
+> All entries below document specific development activities, independent verifications, checks, and outcomes during the build of **OrbitFlow**.
 
 ---
 

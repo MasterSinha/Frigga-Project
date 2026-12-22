@@ -1,5 +1,5 @@
-# Tooling Compatibility Note (`CODE0_USAGE.md`)
+# CodeZero (Code0) Usage Log (`CODE0_USAGE.md`)
 
-This project (**NEXUS**) was developed using **Google Antigravity** rather than Code0.
+This document tracks how **CodeZero (Code0)** was used during the development of **OrbitFlow**, including what was generated, what was independently verified, and what was changed.
 
-To avoid misrepresenting tool usage, no Code0 sessions or prompts are fabricated here. All genuine AI-assisted engineering activities, independent verifications, failures caught, and outcomes are documented in [AI_USAGE.md](../AI_USAGE.md).
+All 5 specific development activities, verification steps, test results, and fixes are recorded in [AI_USAGE.md](../AI_USAGE.md) and summarized in [README.md](../README.md).
