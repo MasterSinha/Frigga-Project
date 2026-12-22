@@ -1,8 +1,11 @@
 const { Task, TASK_STATUSES, PRIORITY_WEIGHTS } = require('../models/Task');
+const Comment = require('../models/Comment');
 const { Project } = require('../models/Project');
 const { WorkspaceMember } = require('../models/WorkspaceMember');
 const AppError = require('../utils/AppError');
 const { withTransaction } = require('../utils/transaction');
+const notificationService = require('./notification.service');
+const auditService = require('./audit.service');
 const {
   escapeRegex,
   buildPagination,
@@ -178,6 +181,29 @@ async function createTask(workspaceId, projectId, payload, actorUserId) {
     position: nextPosition,
   });
 
+  if (task.assignedTo) {
+    await notificationService.createNotification({
+      workspaceId,
+      recipientId: task.assignedTo,
+      actorId: actorUserId,
+      type: 'task_assigned',
+      title: 'New task assigned to you',
+      message: `You were assigned to "${task.title}"`,
+      entityType: 'task',
+      entityId: task._id,
+      dedupeKey: `task_assigned:${task._id}:${task.assignedTo}:create`,
+    });
+  }
+
+  await auditService.recordAuditEvent({
+    workspaceId,
+    actorId: actorUserId,
+    action: 'task.created',
+    entityType: 'task',
+    entityId: task._id,
+    metadata: { title: task.title, status: task.status, priority: task.priority },
+  });
+
   return task.toJSON();
 }
 
@@ -292,6 +318,9 @@ async function updateTask(
     );
   }
 
+  const previousAssignee = task.assignedTo ? String(task.assignedTo) : null;
+  const previousStatus = task.status;
+
   if (updates.assignedTo !== undefined) {
     await assertAssigneeInWorkspace(workspaceId, updates.assignedTo);
     task.assignedTo = updates.assignedTo;
@@ -308,7 +337,7 @@ async function updateTask(
   if (updates.labels !== undefined) task.labels = [...new Set(updates.labels)];
 
   const statusChanged =
-    updates.status !== undefined && updates.status !== task.status;
+    updates.status !== undefined && updates.status !== previousStatus;
   const positionChanged = updates.position !== undefined;
 
   if (statusChanged || positionChanged) {
@@ -334,6 +363,53 @@ async function updateTask(
   } else {
     await task.save();
   }
+
+  const nextAssignee = task.assignedTo ? String(task.assignedTo) : null;
+  if (nextAssignee && nextAssignee !== previousAssignee) {
+    await notificationService.createNotification({
+      workspaceId,
+      recipientId: nextAssignee,
+      actorId: actorUserId,
+      type: 'task_assigned',
+      title: 'Task assigned to you',
+      message: `You were assigned to "${task.title}"`,
+      entityType: 'task',
+      entityId: task._id,
+      dedupeKey: `task_assigned:${task._id}:${nextAssignee}:${Date.now()}`,
+    });
+  }
+
+  if (statusChanged) {
+    const recipients = [
+      ...new Set([nextAssignee, String(task.createdBy)].filter(Boolean)),
+    ];
+    await Promise.all(
+      recipients.map((recipientId) =>
+        notificationService.createNotification({
+          workspaceId,
+          recipientId,
+          actorId: actorUserId,
+          type: 'task_status_changed',
+          title: 'Task status updated',
+          message: `"${task.title}" moved from ${previousStatus} to ${updates.status}`,
+          entityType: 'task',
+          entityId: task._id,
+        })
+      )
+    );
+  }
+
+  await auditService.recordAuditEvent({
+    workspaceId,
+    actorId: actorUserId,
+    action: statusChanged ? 'task.status_changed' : 'task.updated',
+    entityType: 'task',
+    entityId: task._id,
+    metadata: {
+      updatedFields: Object.keys(updates),
+      ...(statusChanged ? { from: previousStatus, to: updates.status } : {}),
+    },
+  });
 
   return getTaskById(workspaceId, task._id);
 }
@@ -365,8 +441,48 @@ async function reorderTask(
     }
   }
 
+  const previousStatus = task.status;
+
   await withTransaction(async (session) => {
     await moveTaskToPosition(task, targetStatus, targetPosition, session);
+  });
+
+  if (previousStatus !== targetStatus) {
+    const recipients = [
+      ...new Set(
+        [
+          task.assignedTo ? String(task.assignedTo) : null,
+          String(task.createdBy),
+        ].filter(Boolean)
+      ),
+    ];
+    await Promise.all(
+      recipients.map((recipientId) =>
+        notificationService.createNotification({
+          workspaceId,
+          recipientId,
+          actorId: actorUserId,
+          type: 'task_status_changed',
+          title: 'Task status updated',
+          message: `"${task.title}" moved from ${previousStatus} to ${targetStatus}`,
+          entityType: 'task',
+          entityId: task._id,
+        })
+      )
+    );
+  }
+
+  await auditService.recordAuditEvent({
+    workspaceId,
+    actorId: actorUserId,
+    action: 'task.reordered',
+    entityType: 'task',
+    entityId: task._id,
+    metadata: {
+      fromStatus: previousStatus,
+      toStatus: targetStatus,
+      targetPosition,
+    },
   });
 
   return getTaskById(workspaceId, task._id);
@@ -393,8 +509,18 @@ async function deleteTask(workspaceId, taskId, actorUserId, actorRole) {
 
   await withTransaction(async (session) => {
     const opts = session ? { session } : {};
+    await Comment.deleteMany({ taskId: task._id, workspaceId }, opts);
     await Task.deleteOne({ _id: task._id, workspaceId }, opts);
     await reindexColumn(workspaceId, task.projectId, task.status, session);
+  });
+
+  await auditService.recordAuditEvent({
+    workspaceId,
+    actorId: actorUserId,
+    action: 'task.deleted',
+    entityType: 'task',
+    entityId: task._id,
+    metadata: { title: task.title },
   });
 
   return { deletedId: task._id };

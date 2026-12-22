@@ -13,7 +13,9 @@ const { apiLimiter } = require('./middleware/rateLimiter');
 const notFound = require('./middleware/notFound');
 const errorHandler = require('./middleware/errorHandler');
 const authRoutes = require('./routes/auth.routes');
+const userRoutes = require('./routes/user.routes');
 const workspaceRoutes = require('./routes/workspace.routes');
+const notificationRoutes = require('./routes/notification.routes');
 
 function createApp({ extraRoutes } = {}) {
   const app = express();
@@ -83,7 +85,9 @@ function createApp({ extraRoutes } = {}) {
 
   // API Routes
   app.use('/api/v1/auth', authRoutes);
+  app.use('/api/v1/users', userRoutes);
   app.use('/api/v1/workspaces', workspaceRoutes);
+  app.use('/api/v1/notifications', notificationRoutes);
 
   // Optional hook for testing middleware in isolation
   if (typeof extraRoutes === 'function') {

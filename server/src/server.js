@@ -2,10 +2,31 @@ const { env } = require('./config/env');
 const { connectDB, disconnectDB } = require('./config/db');
 const { logger } = require('./utils/logger');
 const { app } = require('./app');
+const { processPendingOutbox } = require('./services/notificationOutbox.service');
 
 let httpServer = null;
+let outboxTimer = null;
 let isShuttingDown = false;
 let isStarting = false;
+
+function startOutboxWorker() {
+  if (outboxTimer || env.nodeEnv === 'test') return;
+  outboxTimer = setInterval(() => {
+    processPendingOutbox({ limit: 25 }).catch((err) => {
+      logger.warn('Outbox worker cycle error', { message: err.message });
+    });
+  }, 30 * 1000);
+  if (typeof outboxTimer.unref === 'function') {
+    outboxTimer.unref();
+  }
+}
+
+function stopOutboxWorker() {
+  if (outboxTimer) {
+    clearInterval(outboxTimer);
+    outboxTimer = null;
+  }
+}
 
 async function startServer() {
   if (httpServer || isStarting) {
@@ -28,6 +49,8 @@ async function startServer() {
       server.on('error', reject);
     });
 
+    startOutboxWorker();
+
     return httpServer;
   } catch (err) {
     logger.error('Failed to start server', { message: err.message });
@@ -45,6 +68,7 @@ async function shutdown(signal) {
   logger.info(`Received ${signal}. Shutting down gracefully...`);
 
   try {
+    stopOutboxWorker();
     if (httpServer) {
       await new Promise((resolve) => {
         httpServer.close(() => {

@@ -18,6 +18,8 @@ const {
 const workspaceController = require('../controllers/workspace.controller');
 const projectRoutes = require('./project.routes');
 const { projectTaskRouter, workspaceTaskRouter } = require('./task.routes');
+const auditRoutes = require('./audit.routes');
+const analyticsRoutes = require('./analytics.routes');
 
 const router = express.Router();
 
@@ -81,9 +83,11 @@ router.delete(
   workspaceController.removeMember
 );
 
-// Nested workspace project & task routes
+// Nested workspace project, task, audit-log, and analytics routes
 router.use('/:workspaceId/projects/:projectId/tasks', projectTaskRouter);
 router.use('/:workspaceId/projects', projectRoutes);
 router.use('/:workspaceId/tasks', workspaceTaskRouter);
+router.use('/:workspaceId/audit-logs', auditRoutes);
+router.use('/:workspaceId/analytics', analyticsRoutes);
 
 module.exports = router;

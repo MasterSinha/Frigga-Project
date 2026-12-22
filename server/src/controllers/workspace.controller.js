@@ -35,7 +35,8 @@ const getWorkspace = asyncHandler(async (req, res) => {
 const updateWorkspace = asyncHandler(async (req, res) => {
   const workspace = await workspaceService.updateWorkspace(
     req.workspaceId,
-    req.body
+    req.body,
+    req.userId
   );
   return sendSuccess(res, {
     statusCode: 200,

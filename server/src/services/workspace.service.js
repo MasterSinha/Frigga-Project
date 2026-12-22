@@ -4,8 +4,13 @@ const Workspace = require('../models/Workspace');
 const { WorkspaceMember } = require('../models/WorkspaceMember');
 const { Project } = require('../models/Project');
 const { Task } = require('../models/Task');
+const Comment = require('../models/Comment');
+const { Notification } = require('../models/Notification');
+const { NotificationOutbox } = require('../models/NotificationOutbox');
+const { AuditLog } = require('../models/AuditLog');
 const AppError = require('../utils/AppError');
 const { withTransaction } = require('../utils/transaction');
+const auditService = require('./audit.service');
 
 function slugifyName(name) {
   const base = String(name)
@@ -29,7 +34,7 @@ async function generateUniqueSlug(name) {
 async function createWorkspace({ name, description = '' }, ownerId) {
   const slug = await generateUniqueSlug(name);
 
-  return withTransaction(async (session) => {
+  const created = await withTransaction(async (session) => {
     const opts = session ? { session } : {};
     const [workspace] = await Workspace.create(
       [{ name, slug, description, ownerId }],
@@ -53,6 +58,17 @@ async function createWorkspace({ name, description = '' }, ownerId) {
       role: membership.role,
     };
   });
+
+  await auditService.recordAuditEvent({
+    workspaceId: created.workspace._id,
+    actorId: ownerId,
+    action: 'workspace.created',
+    entityType: 'workspace',
+    entityId: created.workspace._id,
+    metadata: { name: created.workspace.name, slug: created.workspace.slug },
+  });
+
+  return created;
 }
 
 async function listUserWorkspaces(userId) {
@@ -90,7 +106,7 @@ async function getWorkspaceDetails(workspace, membership) {
   };
 }
 
-async function updateWorkspace(workspaceId, updates) {
+async function updateWorkspace(workspaceId, updates, actorUserId = null) {
   const updated = await Workspace.findByIdAndUpdate(
     workspaceId,
     { $set: updates },
@@ -101,12 +117,27 @@ async function updateWorkspace(workspaceId, updates) {
     throw new AppError('Workspace not found', 404, 'WORKSPACE_NOT_FOUND');
   }
 
+  if (actorUserId) {
+    await auditService.recordAuditEvent({
+      workspaceId,
+      actorId: actorUserId,
+      action: 'workspace.updated',
+      entityType: 'workspace',
+      entityId: workspaceId,
+      metadata: { updatedFields: Object.keys(updates) },
+    });
+  }
+
   return updated.toJSON();
 }
 
 async function deleteWorkspace(workspaceId) {
   return withTransaction(async (session) => {
     const opts = session ? { session } : {};
+    await AuditLog.deleteMany({ workspaceId }, opts);
+    await NotificationOutbox.deleteMany({ workspaceId }, opts);
+    await Notification.deleteMany({ workspaceId }, opts);
+    await Comment.deleteMany({ workspaceId }, opts);
     await Task.deleteMany({ workspaceId }, opts);
     await Project.deleteMany({ workspaceId }, opts);
     await WorkspaceMember.deleteMany({ workspaceId }, opts);
@@ -205,6 +236,15 @@ async function addMember(workspaceId, { email, role }, actorUserId) {
     invitedBy: actorUserId,
   });
 
+  await auditService.recordAuditEvent({
+    workspaceId,
+    actorId: actorUserId,
+    action: 'member.added',
+    entityType: 'member',
+    entityId: membership._id,
+    metadata: { targetUserId: String(user._id), role },
+  });
+
   return {
     id: membership._id,
     workspaceId: membership.workspaceId,
@@ -274,7 +314,7 @@ async function updateMemberRole(
       );
     }
 
-    return withTransaction(async (session) => {
+    const transferred = await withTransaction(async (session) => {
       const opts = session ? { session } : {};
       target.role = 'owner';
       await target.save(opts);
@@ -299,10 +339,31 @@ async function updateMemberRole(
         ownershipTransferred: true,
       };
     });
+
+    await auditService.recordAuditEvent({
+      workspaceId,
+      actorId: actorMembership.userId,
+      action: 'member.ownership_transferred',
+      entityType: 'member',
+      entityId: target._id,
+      metadata: { newOwnerUserId: String(target.userId) },
+    });
+
+    return transferred;
   }
 
+  const previousRole = target.role;
   target.role = newRole;
   await target.save();
+
+  await auditService.recordAuditEvent({
+    workspaceId,
+    actorId: actorMembership.userId,
+    action: 'member.role_changed',
+    entityType: 'member',
+    entityId: target._id,
+    metadata: { targetUserId: String(target.userId), previousRole, newRole },
+  });
 
   return {
     id: target._id,
@@ -363,6 +424,15 @@ async function removeMember(workspaceId, memberId, actorMembership) {
     { workspaceId, assignedTo: target.userId },
     { $set: { assignedTo: null } }
   );
+
+  await auditService.recordAuditEvent({
+    workspaceId,
+    actorId: actorMembership.userId,
+    action: 'member.removed',
+    entityType: 'member',
+    entityId: target._id,
+    metadata: { removedUserId: String(target.userId), selfLeave: isSelf },
+  });
 
   return { removedId: target._id };
 }

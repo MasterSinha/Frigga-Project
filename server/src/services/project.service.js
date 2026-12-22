@@ -1,8 +1,10 @@
 const { Project, PRIORITY_WEIGHTS } = require('../models/Project');
 const { Task } = require('../models/Task');
+const Comment = require('../models/Comment');
 const { WorkspaceMember } = require('../models/WorkspaceMember');
 const AppError = require('../utils/AppError');
 const { withTransaction } = require('../utils/transaction');
+const auditService = require('./audit.service');
 const {
   escapeRegex,
   buildPagination,
@@ -67,7 +69,14 @@ async function createProject(workspaceId, payload, actorUserId, actorRole) {
     dueDate: payload.dueDate || null,
   });
 
-  // Audit integration point (Phase 5): emit 'project.created' for project._id
+  await auditService.recordAuditEvent({
+    workspaceId,
+    actorId: actorUserId,
+    action: 'project.created',
+    entityType: 'project',
+    entityId: project._id,
+    metadata: { name: project.name, status: project.status, priority: project.priority },
+  });
 
   return project.toJSON();
 }
@@ -244,14 +253,20 @@ async function updateProject(
 
   await project.save();
 
-  // Audit integration point (Phase 5): emit 'project.updated',
-  // 'project.status_changed', and/or 'project.priority_changed'
+  await auditService.recordAuditEvent({
+    workspaceId,
+    actorId: actorUserId,
+    action: 'project.updated',
+    entityType: 'project',
+    entityId: project._id,
+    metadata: { updatedFields: Object.keys(updates), status: project.status, priority: project.priority },
+  });
 
   return project.toJSON();
 }
 
-async function deleteProject(workspaceId, projectId) {
-  return withTransaction(async (session) => {
+async function deleteProject(workspaceId, projectId, actorUserId = null) {
+  const result = await withTransaction(async (session) => {
     const opts = session ? { session } : {};
     const deleted = await Project.findOneAndDelete(
       { _id: projectId, workspaceId },
@@ -261,12 +276,28 @@ async function deleteProject(workspaceId, projectId) {
       throw new AppError('Project not found', 404, 'PROJECT_NOT_FOUND');
     }
 
+    const projectTasks = await Task.find({ workspaceId, projectId }, '_id', opts).lean();
+    const taskIds = projectTasks.map((t) => t._id);
+    if (taskIds.length > 0) {
+      await Comment.deleteMany({ workspaceId, taskId: { $in: taskIds } }, opts);
+    }
     await Task.deleteMany({ workspaceId, projectId }, opts);
 
-    // Audit integration point (Phase 5): emit 'project.deleted' for deleted._id
-
-    return { deletedId: deleted._id };
+    return { deletedId: deleted._id, name: deleted.name };
   });
+
+  if (actorUserId) {
+    await auditService.recordAuditEvent({
+      workspaceId,
+      actorId: actorUserId,
+      action: 'project.deleted',
+      entityType: 'project',
+      entityId: result.deletedId,
+      metadata: { name: result.name },
+    });
+  }
+
+  return { deletedId: result.deletedId };
 }
 
 module.exports = {

@@ -63,7 +63,8 @@ const updateProject = asyncHandler(async (req, res) => {
 const deleteProject = asyncHandler(async (req, res) => {
   const result = await projectService.deleteProject(
     req.workspaceId,
-    req.params.projectId
+    req.params.projectId,
+    req.userId
   );
 
   return sendSuccess(res, {

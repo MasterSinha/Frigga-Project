@@ -13,6 +13,7 @@ const {
   taskIdOnlySchema,
 } = require('../validators/task.validator');
 const taskController = require('../controllers/task.controller');
+const commentRoutes = require('./comment.routes');
 
 const projectTaskRouter = express.Router({ mergeParams: true });
 projectTaskRouter.use(requireWorkspaceMembership);
@@ -65,5 +66,7 @@ workspaceTaskRouter.delete(
   requireWorkspaceRole('owner', 'admin', 'member'),
   taskController.deleteTask
 );
+
+workspaceTaskRouter.use('/:taskId/comments', commentRoutes);
 
 module.exports = { projectTaskRouter, workspaceTaskRouter };
