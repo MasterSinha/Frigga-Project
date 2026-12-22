@@ -33,9 +33,10 @@ sequenceDiagram
 ```
 
 1. **Hashing at Rest:** Raw refresh tokens are 64-byte cryptographically random hex strings (`crypto.randomBytes(64).toString('hex')`). Only their `SHA-256` hash is stored in MongoDB.
-2. **Rotation:** Every `/auth/refresh` call invalidates the presented token and issues a new token in the same `familyId`.
-3. **Reuse Detection:** If an attacker or stale client replays an already-rotated token (`isRevoked === true`), the server immediately revokes the entire `familyId`, forcing re-authentication on all sessions in that family.
-4. **Revocation:** Logout (`/auth/logout`) and password change (`PATCH /users/me/password`) revoke the active family (or all families for the user) and clear the cookie.
+2. **Rotation:** Every `/auth/refresh` call atomically consumes the presented token via `RefreshToken.findOneAndUpdate({ tokenHash, isRevoked: false, expiresAt: { $gt: now } }, { $set: { isRevoked: true, revokedAt: now, replacedByTokenHash: nextHash } })` and issues a new token in the same `familyId`.
+3. **Reuse Detection:** If an attacker or stale client replays an already-rotated token (`isRevoked === true`), the server immediately revokes the entire `familyId`, clears the refresh cookie, logs a security warning (without logging any token or hash), and returns `401 REFRESH_TOKEN_REUSED`.
+4. **Concurrency Policy (Zero Grace Period):** Backend rotation enforces strict single-use atomic consumption—two simultaneous requests presenting the same token cannot both succeed. To prevent legitimate parallel UI requests from triggering false-positive reuse detection, the frontend Axios interceptor serializes refresh calls behind a single shared in-flight promise.
+5. **Revocation:** Logout (`/auth/logout`), individual/bulk session revocation (`DELETE /api/v1/auth/sessions`), and password change revoke the active family (or all families for the user) and clear the cookie.
 
 ---
 
@@ -68,7 +69,7 @@ sequenceDiagram
 | Threat / Attack Scenario | Mitigation in NEXUS |
 | :--- | :--- |
 | **IDOR (Cross-Workspace Resource Access)** | Every resource stores `workspaceId`. Services query `{ _id, workspaceId: req.workspaceId }` after `requireWorkspaceMember` verifies `WorkspaceMember` existence. Cross-workspace IDs return `404`. |
-| **Privilege Escalation (Role Tampering)** | `role` is never accepted on registration/profile update. Member role changes require `owner`/`admin`, and `admin` cannot promote to `owner` or modify an `owner`. |
+| **Privilege Escalation (Role Tampering)** | `role` is never accepted on registration/profile update. Member role changes require `owner`/`admin`; `admin` cannot promote to `owner` or modify an `owner`; last remaining `owner` cannot be demoted or removed (`400 LAST_OWNER_PROTECTED`); ownership transfer is explicit and `owner`-only. |
 | **XSS Token Theft** | Access tokens are stored in memory only (never `localStorage`); refresh tokens are in `HttpOnly` cookies. |
 | **CSRF on Token Refresh** | `SameSite=Lax` cookie + strict CORS origin check + explicit `Content-Type: application/json`. |
 | **NoSQL Injection** | Zod strips object/operator payloads (`$gt`, `$ne`) from string/ObjectId fields before they reach Mongoose. |

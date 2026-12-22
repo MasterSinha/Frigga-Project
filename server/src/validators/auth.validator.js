@@ -40,4 +40,12 @@ const loginSchema = {
     .strict(),
 };
 
-module.exports = { registerSchema, loginSchema };
+const objectIdRegex = /^[a-f\d]{24}$/i;
+
+const sessionIdParamSchema = {
+  params: z.object({
+    sessionId: z.string().regex(objectIdRegex, 'Invalid session ID'),
+  }),
+};
+
+module.exports = { registerSchema, loginSchema, sessionIdParamSchema };

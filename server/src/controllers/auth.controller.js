@@ -44,6 +44,28 @@ const login = asyncHandler(async (req, res) => {
   });
 });
 
+const refresh = asyncHandler(async (req, res) => {
+  const rawRefreshToken = req.cookies?.[REFRESH_COOKIE_NAME];
+
+  try {
+    const result = await authService.rotateRefreshToken(
+      rawRefreshToken,
+      getRequestMetadata(req)
+    );
+
+    setRefreshCookie(res, result.rawRefreshToken);
+
+    return sendSuccess(res, {
+      statusCode: 200,
+      message: 'Session refreshed successfully',
+      data: { user: result.user, accessToken: result.accessToken },
+    });
+  } catch (err) {
+    clearRefreshCookie(res);
+    throw err;
+  }
+});
+
 const logout = asyncHandler(async (req, res) => {
   const rawRefreshToken = req.cookies?.[REFRESH_COOKIE_NAME];
   await authService.logoutSession(rawRefreshToken);
@@ -65,4 +87,57 @@ const getMe = asyncHandler(async (req, res) => {
   });
 });
 
-module.exports = { register, login, logout, getMe };
+const getSessions = asyncHandler(async (req, res) => {
+  const rawRefreshToken = req.cookies?.[REFRESH_COOKIE_NAME];
+  const sessions = await authService.listActiveSessions(
+    req.userId,
+    rawRefreshToken
+  );
+
+  return sendSuccess(res, {
+    statusCode: 200,
+    message: 'Active sessions retrieved',
+    data: { sessions },
+  });
+});
+
+const revokeSession = asyncHandler(async (req, res) => {
+  const rawRefreshToken = req.cookies?.[REFRESH_COOKIE_NAME];
+  const { revokedCurrent } = await authService.revokeSessionById(
+    req.userId,
+    req.params.sessionId,
+    rawRefreshToken
+  );
+
+  if (revokedCurrent) {
+    clearRefreshCookie(res);
+  }
+
+  return sendSuccess(res, {
+    statusCode: 200,
+    message: 'Session revoked successfully',
+    data: null,
+  });
+});
+
+const revokeAllSessions = asyncHandler(async (req, res) => {
+  const { revokedCount } = await authService.revokeAllSessions(req.userId);
+  clearRefreshCookie(res);
+
+  return sendSuccess(res, {
+    statusCode: 200,
+    message: 'All sessions revoked successfully',
+    data: { revokedCount },
+  });
+});
+
+module.exports = {
+  register,
+  login,
+  refresh,
+  logout,
+  getMe,
+  getSessions,
+  revokeSession,
+  revokeAllSessions,
+};

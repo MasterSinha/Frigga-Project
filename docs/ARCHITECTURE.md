@@ -338,8 +338,9 @@ erDiagram
 | **Members:** Promote to `owner` / transfer ownership | Yes | No | No | No |
 | **Members:** Remove member | Yes | Yes* | No (self-leave only) | No (self-leave only) |
 | **Projects:** List & view | Yes | Yes | Yes | Yes |
-| **Projects:** Create project | Yes | Yes | No | No |
-| **Projects:** Update project / assign owner / members | Yes | Yes | Project Owner only | No |
+| **Projects:** Create project | Yes | Yes | Yes (self-owned) | No |
+| **Projects:** Update project | Yes | Yes | Owner or Creator only | No |
+| **Projects:** Assign / transfer project owner | Yes | Yes | No | No |
 | **Projects:** Delete project | Yes | Yes | No | No |
 | **Tasks:** List, view, search, filter | Yes | Yes | Yes | Yes |
 | **Tasks:** Create task | Yes | Yes | Yes | No |

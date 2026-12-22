@@ -86,6 +86,26 @@ All list endpoints support:
 - **Access:** Authenticated
 - **Response (`200`):** Current user profile.
 
+### `GET /api/v1/auth/sessions`
+- **Access:** Authenticated
+- **Response (`200`):** `{ sessions: [{ id, familyId, userAgent, ipAddress, createdAt, expiresAt, isCurrent }] }` (never exposes `tokenHash` or raw tokens).
+
+### `DELETE /api/v1/auth/sessions/:sessionId`
+- **Access:** Authenticated
+- **Behavior:** Revokes the target session's token family for the current user; clears cookie if it is the current session.
+- **Response (`200`):** `{ message: "Session revoked successfully" }`
+
+### `DELETE /api/v1/auth/sessions`
+- **Access:** Authenticated
+- **Behavior:** Revokes all active sessions for the current user and clears the refresh cookie.
+- **Response (`200`):** `{ revokedCount }`
+
+### Frontend Refresh Coordination Contract
+- Access tokens are held exclusively in in-memory React state (never `localStorage` or `sessionStorage`).
+- Refresh requests (`POST /api/v1/auth/refresh`) must be sent with `withCredentials: true` (`credentials: 'include'`).
+- Concurrent `401 TOKEN_EXPIRED` responses in the Axios interceptor must share a single in-flight refresh promise (`refreshPromise`) so only one `/auth/refresh` request is sent to the server, avoiding false-positive reuse detection.
+- On refresh failure (`401`), the client clears in-memory auth state and redirects cleanly to `/login`.
+
 ---
 
 ## 3. User Settings Endpoints (`/api/v1/users`)
@@ -141,7 +161,8 @@ All list endpoints support:
 ### `PATCH /api/v1/workspaces/:workspaceId/members/:memberId`
 - **Access:** `owner` | `admin` (Admin cannot change owner or assign `owner`)
 - **Body:** `{ "role": "owner" | "admin" | "member" | "viewer" }`
-- **Response (`200`):** Updated membership. (Promoting to `owner` transfers ownership.)
+- **Behavior:** Updates member role. When an `owner` assigns `role: "owner"` to another member, ownership is transferred atomically (the target becomes `owner`, `Workspace.ownerId` updates, and the previous owner becomes `admin`). Last remaining owner cannot be demoted (`400 LAST_OWNER_PROTECTED`).
+- **Response (`200`):** Updated membership.
 
 ### `DELETE /api/v1/workspaces/:workspaceId/members/:memberId`
 - **Access:** `owner` | `admin` (or self-leave if not sole owner)
@@ -158,26 +179,26 @@ All list endpoints support:
 
 ### `GET /api/v1/workspaces/:workspaceId/projects`
 - **Access:** Workspace Member (`viewer`+)
-- **Query:** `page`, `limit`, `search`, `status`, `ownerId`, `sortBy`, `sortOrder`
-- **Response (`200`):** Paginated projects with task progress counts (`totalTasks`, `completedTasks`).
+- **Query:** `page`, `limit`, `search`, `status` (`planning` | `active` | `on_hold` | `completed` | `archived`), `priority` (`low` | `medium` | `high` | `urgent`), `ownerId`, `sortBy` (`createdAt` | `dueDate` | `priority` | `name` | `updatedAt`), `sortOrder` (`asc` | `desc`)
+- **Response (`200`):** Paginated projects list.
 
 ### `POST /api/v1/workspaces/:workspaceId/projects`
-- **Access:** `owner` | `admin`
-- **Body:** `{ "name", "key", "description"?, "status"?, "ownerId"?, "memberIds"?, "startDate"?, "dueDate"? }`
+- **Access:** `owner` | `admin` | `member` (`member` defaults to self as `ownerId` and cannot assign another user as owner)
+- **Body:** `{ "name", "description"?, "status"?, "priority"?, "ownerId"?, "members"?, "startDate"?, "dueDate"? }`
 - **Response (`201`):** Created project.
 
 ### `GET /api/v1/workspaces/:workspaceId/projects/:projectId`
 - **Access:** Workspace Member (`viewer`+)
-- **Response (`200`):** Project details, populated owner/members, and task breakdown by status.
+- **Response (`200`):** Project details with populated `ownerId`, `createdBy`, and `members`.
 
 ### `PATCH /api/v1/workspaces/:workspaceId/projects/:projectId`
-- **Access:** `owner` | `admin` | Project Owner (`member`)
-- **Body:** `{ "name"?, "description"?, "status"?, "ownerId"?, "memberIds"?, "startDate"?, "dueDate"? }`
+- **Access:** `owner` | `admin` | `member` (only if project `ownerId` or `createdBy`; `member` cannot transfer `ownerId`)
+- **Body:** `{ "name"?, "description"?, "status"?, "priority"?, "ownerId"?, "members"?, "startDate"?, "dueDate"? }`
 - **Response (`200`):** Updated project.
 
 ### `DELETE /api/v1/workspaces/:workspaceId/projects/:projectId`
 - **Access:** `owner` | `admin`
-- **Response (`200`):** Deletes project, its tasks, and comments.
+- **Response (`200`):** Deletes project (scoped to `workspaceId`).
 
 ---
 
