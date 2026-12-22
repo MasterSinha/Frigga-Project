@@ -1,4 +1,4 @@
-# NEXUS — Security Architecture
+# OrbitFlow — Security Architecture
 
 > **Principle:** Security is enforced at every layer — transport, authentication, authorization, validation, database isolation, and logging.
 
@@ -66,7 +66,7 @@ sequenceDiagram
 
 ## 4. Workspace Isolation & Threat Mitigations
 
-| Threat / Attack Scenario | Mitigation in NEXUS |
+| Threat / Attack Scenario | Mitigation in OrbitFlow |
 | :--- | :--- |
 | **IDOR (Cross-Workspace Resource Access)** | Every resource stores `workspaceId`. Services query `{ _id, workspaceId: req.workspaceId }` after `requireWorkspaceMember` verifies `WorkspaceMember` existence. Cross-workspace IDs return `404`. |
 | **Privilege Escalation (Role Tampering)** | `role` is never accepted on registration/profile update. Member role changes require `owner`/`admin`; `admin` cannot promote to `owner` or modify an `owner`; last remaining `owner` cannot be demoted or removed (`400 LAST_OWNER_PROTECTED`); ownership transfer is explicit and `owner`-only. |

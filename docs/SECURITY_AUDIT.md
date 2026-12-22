@@ -1,7 +1,7 @@
-# NEXUS — Backend Security Audit & Verification Report
+# OrbitFlow — Backend Security Audit & Verification Report
 
 ## 1. Executive Summary
-A comprehensive security, data-integrity, and performance audit was performed across Modules 1–7 of the NEXUS backend (`server/src/`). All 41 automated integration and security tests pass, and production dependencies have **0 known vulnerabilities** (`npm audit --omit=dev`).
+A comprehensive security, data-integrity, and performance audit was performed across Modules 1–7 of the OrbitFlow backend (`server/src/`). All 41 automated integration and security tests pass, and production dependencies have **0 known vulnerabilities** (`npm audit --omit=dev`).
 
 ## 2. Authentication & Session Security
 - **Password Hashing:** `bcryptjs` with cost factor `12`; `passwordHash` has `select: false` and is deleted in `toJSON`/`toObject`.

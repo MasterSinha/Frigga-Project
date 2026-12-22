@@ -1,14 +1,14 @@
-# NEXUS — System & Technical Architecture
+# OrbitFlow — System & Technical Architecture
 
 > **Version:** 1.0.0  
-> **Product:** NEXUS – Intelligent Workspace & Project Management Platform  
+> **Product:** OrbitFlow – Intelligent Workspace & Project Management Platform  
 > **Stack:** MongoDB · Express 5 · React 19 (Vite) · Node.js 22  
 
 ---
 
 ## 1. System Overview & High-Level Architecture
 
-NEXUS is a multi-tenant, workspace-isolated SaaS project management platform. Every operational resource (`Project`, `Task`, `Comment`, `Notification`, `AuditLog`) is strictly scoped to a `Workspace` and guarded by both authentication (`JWT`) and workspace-level Role-Based Access Control (`RBAC`).
+OrbitFlow is a multi-tenant, workspace-isolated SaaS project management platform. Every operational resource (`Project`, `Task`, `Comment`, `Notification`, `AuditLog`) is strictly scoped to a `Workspace` and guarded by both authentication (`JWT`) and workspace-level Role-Based Access Control (`RBAC`).
 
 ```mermaid
 flowchart TB

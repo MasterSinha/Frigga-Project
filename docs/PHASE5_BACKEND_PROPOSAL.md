@@ -1,4 +1,4 @@
-# NEXUS — Phase 5 Backend Implementation Proposal
+# OrbitFlow — Phase 5 Backend Implementation Proposal
 
 > **Status:** Proposal Only (Backend not yet modified)  
 > **Scope:** Comments, `@Mentions`, Notifications, Audit Logs, and Analytics Aggregation

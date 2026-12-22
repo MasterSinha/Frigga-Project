@@ -197,31 +197,28 @@ Key screens implemented in OrbitFlow:
 
 ## Code0 Usage Experience (5 Specific Development Activities)
 
-Throughout building OrbitFlow, AI-assisted development (Code0 workflow) was used to scaffold modules, diagnose test failures, and verify security/architecture contracts. Below are 5 specific development activities with what was generated, what was independently verified, and what was changed:
+Throughout building OrbitFlow, I owned the system architecture, business logic, security boundaries, and verification, while using CodeZero (Code0) as an engineering assistant to accelerate scaffolding and cross-checking. Below are 5 specific development activities showing my engineering goal, how I used CodeZero, what I independently verified, and what I fixed:
 
 1. **Standalone MongoDB Transaction Fallback (`server/src/utils/transaction.js`)**
-   - **Generated:** Implemented a `withTransaction` helper wrapping Mongoose sessions/transactions for workspace creation and cascading deletes.
-   - **Independently Checked:** Ran `npm test` (`vitest run`) against local standalone MongoDB `v8.2.1`; all 4 tests in `module5.workspace.test.js` failed (`500`) with `"This MongoDB deployment does not support retryable writes"`.
-   - **Changed:** Updated `withTransaction` to detect `"does not support retryable writes"` alongside replica-set transaction errors and fall back cleanly to sequential writes on standalone MongoDB while preserving ACID transactions on replica sets. Re-running `npm test` passed all 31 tests across 5 files.
+   - **My Goal & CodeZero Usage:** Designed `withTransaction` to run multi-document writes atomically on replica sets while falling back cleanly on local standalone MongoDB; used CodeZero to draft the initial wrapper.
+   - **Independent Verification:** Ran `npm test` (`vitest run`) against local MongoDB `v8.2.1`; all 4 tests in `module5.workspace.test.js` failed (`500`) with `"This MongoDB deployment does not support retryable writes"`.
+   - **My Fix & Outcome:** Updated `withTransaction` to detect `"does not support retryable writes"` alongside replica-set transaction errors. Re-running `npm test` passed all 31 tests across 5 files.
 
 2. **Test Database Race Condition Fix (`server/vitest.config.js`, `server/src/services/auth.service.js`)**
-   - **Generated:** Initial Vitest configuration ran backend test suites in parallel against `nexus_test`.
-   - **Independently Checked:** Observed 3 intermittent failures (`DocumentNotFoundError` / `INVALID_REFRESH_TOKEN`) between `module3.auth.test.js` and `module4.refresh.test.js` due to concurrent `deleteMany({})` calls, plus Mongoose deprecation warnings on `new: false`.
-   - **Changed:** Set `fileParallelism: false` in `server/vitest.config.js` and replaced `new: false` with `returnDocument: 'before'` in `auth.service.js`. All 27 tests across 4 files passed with zero warnings.
+   - **My Goal & CodeZero Usage:** Ensure deterministic integration tests against `nexus_test`; used CodeZero to generate the initial Vitest config and atomic token-rotation query.
+   - **Independent Verification:** Observed 3 intermittent failures (`DocumentNotFoundError` / `INVALID_REFRESH_TOKEN`) between `module3.auth.test.js` and `module4.refresh.test.js` caused by parallel `deleteMany({})` calls, plus Mongoose deprecation warnings on `new: false`.
+   - **My Fix & Outcome:** Set `fileParallelism: false` in `server/vitest.config.js` and replaced `new: false` with `returnDocument: 'before'` in `auth.service.js`. All 27 tests across 4 files passed with zero warnings.
 
 3. **Express 5 & Dependency Compatibility Verification (`server/src/middleware/validate.js`, `rateLimiter.js`, `client/package.json`)**
-   - **Generated:** Initial request validation, rate-limiting middleware, and frontend testing dependencies.
-   - **Independently Checked:** Verified that Express 5 exposes `req.query` as a read-only getter (preventing direct reassignment), noticed `express-rate-limit` default-export deprecation warnings in test logs, and hit a peer-dependency conflict between `@testing-library/jest-dom@8.0.0` and `vitest@3.2.7`.
-   - **Changed:** Stored parsed query data in `req.validatedQuery`, switched to named `{ rateLimit }` import, and pinned `@testing-library/jest-dom@^6.6.3`.
+   - **My Goal & CodeZero Usage:** Enforce strict Zod validation, rate limiting, and clean frontend test tooling; used CodeZero to scaffold the middleware and test config.
+   - **Independent Verification & Fixes:** Verified Express 5 exposes `req.query` as a read-only getter (wrote parsed query data to `req.validatedQuery`), switched `express-rate-limit` to named `{ rateLimit }` to resolve deprecation warnings, and pinned `@testing-library/jest-dom@^6.6.3` to resolve a peer conflict with `vitest@3.2.7`.
 
 4. **Phase 5 Backend Contract Audit (`docs/PHASE5_BACKEND_PROPOSAL.md`)**
-   - **Generated:** Planned frontend collaboration and analytics screens (`Comments`, `@Mentions`, `Notifications`, `AuditLog`, `Analytics`).
-   - **Independently Checked:** Audited `server/src/` before writing frontend code and confirmed those backend endpoints did not exist yet—avoiding mocked or broken API calls.
-   - **Changed:** Documented the missing contracts in `docs/PHASE5_BACKEND_PROPOSAL.md` and implemented each backend module (`Comment`, `Notification`, `NotificationOutbox`, `AuditLog`, `Analytics`) with Supertest coverage before integrating the frontend UI.
+   - **My Goal & CodeZero Usage:** Prevent mocked or mismatched frontend integrations; used CodeZero to cross-check `server/src/` routes and models before building collaboration and analytics screens.
+   - **Independent Verification & Outcome:** Confirmed `Comment`, `Notification`, `AuditLog`, and `Analytics` endpoints did not yet exist, documented the missing contracts in `docs/PHASE5_BACKEND_PROPOSAL.md`, and implemented each backend module with Supertest coverage before wiring the React UI.
 
 5. **Post-Integration Regression Bug Catches (`server/src/services/task.service.js`, `analytics.service.js`)**
-   - **Generated:** Integrated audit logging hooks and MongoDB analytics aggregation pipelines across existing services.
-   - **Independently Checked:** Executed the full `npm test` regression suite immediately after integration and caught two `ReferenceError` bugs: `actorUserId` referenced inside `getTaskById`, and `unassignedTasks` vs. `unassignedCount` in `analytics.service.js`.
-   - **Changed:** Fixed both defects and verified `12 passed (12)` test files (`53 passed (53)` tests) before completing Phase 6 (`55 passed (55)` tests across `13` files).
+   - **My Goal & CodeZero Usage:** Integrate immutable audit logging and MongoDB analytics aggregations across existing services with CodeZero's help.
+   - **Independent Verification & Fixes:** Executed the full `npm test` regression suite immediately after integration and caught two `ReferenceError` bugs (`actorUserId` inside read-only `getTaskById`, and `unassignedTasks` vs. `unassignedCount` in `analytics.service.js`). Fixed both and verified `12 passed (12)` test files (`53 passed (53)` tests), later expanded to `13` files (`55` tests).
 
 See [AI_USAGE.md](AI_USAGE.md) for the full development log.

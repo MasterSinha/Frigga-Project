@@ -1,5 +1,5 @@
 # CodeZero (Code0) Usage Log (`CODE0_USAGE.md`)
 
-This document tracks how **CodeZero (Code0)** was used during the development of **OrbitFlow**, including what was generated, what was independently verified, and what was changed.
+This document summarizes how I used **CodeZero (Code0)** as an engineering assistant during the development of **OrbitFlow**, while owning the system architecture, business logic, debugging, and independent verification.
 
-All 5 specific development activities, verification steps, test results, and fixes are recorded in [AI_USAGE.md](../AI_USAGE.md) and summarized in [README.md](../README.md).
+All 5 specific development activities—including my engineering goals, how CodeZero was used, what I independently verified, and the fixes I implemented—are documented in [AI_USAGE.md](../AI_USAGE.md) and summarized in [README.md](../README.md).
